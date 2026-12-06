@@ -52,43 +52,27 @@ export default class Day {
   ) {
     let hiddenContent = [];
 
-    if (hideAllSubs) {
-      hiddenContent.push.apply(hiddenContent, this.#todaysSubsList);
-    }
-
-    if (hideAllDubs) {
-      //if the force show in sub list is not empty, we want to show those dubs
-      if (this.#todaysDubsThatShouldBeShownInSubOnlyAlso.length > 0) {
-        // create a list of all the dubs that are not in the force show list
-        const dubsToHide = this.#todaysDubsList.filter(
-          (x) => !this.#todaysDubsThatShouldBeShownInSubOnlyAlso.includes(x)
-        );
-        // add the dubs to the hidden list
-        hiddenContent.push.apply(hiddenContent, dubsToHide);
-      } else {
-        hiddenContent.push.apply(hiddenContent, this.#todaysDubsList);
+    // Decide sub/dub visibility per content. A release on the new calendar can be
+    // both subbed and dubbed (e.g. "Audio languages: EN, JA"), so it stays visible
+    // if any of its audio tracks is allowed.
+    const isOtherAllowed = allowedDubs.includes("others");
+    const knownDubsLangs = ALL_DUB_LANGUAGES.map((x) => x.toLowerCase());
+    const isDubLangAllowed = (lang) => {
+      const l = lang.toLowerCase();
+      if (allowedDubs.length === 0) return true;
+      if (allowedDubs.includes(l)) return true;
+      return isOtherAllowed && !knownDubsLangs.includes(l);
+    };
+    this.#todaysContentList.forEach((content) => {
+      const subVisible = content.isSub && !hideAllSubs;
+      const dubVisible =
+        content.isDubed &&
+        ((content.isForceShowInSubOnlyAlso && hideAllDubs) ||
+          (!hideAllDubs && content.dubLangs.some(isDubLangAllowed)));
+      if (!subVisible && !dubVisible) {
+        hiddenContent.push(content);
       }
-    } else {
-      // set a boolean to check if the 'other' option in allowedDubs
-      const isOtherAllowed = allowedDubs.includes("others");
-      // get ths list of all known dub languages
-      const knownDubsLangs = ALL_DUB_LANGUAGES.map((x) => x.toLowerCase());
-      if (allowedDubs.length > 0) {
-        this.#todaysDubsList.forEach((content, index) => {
-          if (!allowedDubs.includes(content.dubLang.toLowerCase())) {
-            // if the 'other' option is allowed, we want to also show dubs that are not in the known list
-            if (
-              isOtherAllowed &&
-              !knownDubsLangs.includes(content.dubLang.toLowerCase())
-            ) {
-              console.log("Unknown dub language: " + content.dubLang);
-            } else {
-              hiddenContent.push(content);
-            }
-          }
-        });
-      }
-    }
+    });
     if (hideInQueue) {
       hiddenContent.push.apply(hiddenContent, this.#todaysInQueue);
     }

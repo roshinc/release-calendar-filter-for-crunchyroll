@@ -11,7 +11,123 @@ import {
 import {createInlineMenu, lockFilters, restoreUI} from "./ui_modifier";
 import {restorePreference} from "./data_store";
 import {detectLanguageFromBodyOrUrl, reflowHiddenCount} from "./utils";
-import {CR_HEADER_DIV_SELECTOR_PATH, ENGLISH_LANGUAGE_CODE, TWELVE_HOURS} from "./constants.js";
+import {
+    CR_HEADER_DIV_SELECTOR_PATH,
+    CRRS_FILTER_MENU_DIV_ID,
+    CRRS_HIDDEN_COUNT_CLASS_NAME,
+    ENGLISH_LANGUAGE_CODE,
+    NEW_CAL_CELL_SELECTOR,
+    NEW_CAL_DAY_SELECTOR,
+    NEW_CAL_GRID_SELECTOR,
+    NEW_CAL_HEADER_SELECTOR,
+    NEW_CAL_PATH_REGEX,
+    TWELVE_HOURS
+} from "./constants.js";
+import {loadStarred, setStarredChangeListener} from "./starred.js";
+
+/**
+ * Entry point used by both the Chrome and Firefox content scripts.
+ * The content script is injected on every Crunchyroll page because the new
+ * release calendar is a single-page app that can be reached without a page load.
+ */
+export const startContentScript = () => {
+    const oldHeader = document.querySelector(CR_HEADER_DIV_SELECTOR_PATH);
+    if (oldHeader) {
+        // Legacy /simulcastcalendar page
+        const loaderId = showFilterMenuLoading(oldHeader);
+        if (document.readyState === "complete") {
+            initializeContentScript(loaderId);
+        } else {
+            window.addEventListener("load", () => initializeContentScript(loaderId), {once: true});
+        }
+        return;
+    }
+    watchForNewCalendar();
+};
+
+const isNewCalendarRoute = () => NEW_CAL_PATH_REGEX.test(window.location.pathname);
+
+let newCalInitInProgress = false;
+let newCalWeekSignature = "";
+let newCalShowHCount = true;
+let newCalDebounce = null;
+
+/**
+ * Watches the page (SPA) and initialises / refreshes the filter whenever the
+ * new release calendar is shown or its week content changes.
+ */
+const watchForNewCalendar = () => {
+    const check = () => {
+        if (!isNewCalendarRoute()) {
+            return;
+        }
+        const header = document.querySelector(NEW_CAL_HEADER_SELECTOR);
+        const grid = document.querySelector(NEW_CAL_GRID_SELECTOR);
+        if (!header || !grid || !grid.querySelector(NEW_CAL_CELL_SELECTOR)) {
+            return;
+        }
+        const menuPresent = document.getElementById(CRRS_FILTER_MENU_DIV_ID)
+            || document.querySelector(".cr-rs-filter-menu-placeholder");
+        if (!menuPresent && !newCalInitInProgress) {
+            initNewCalendar(header);
+            return;
+        }
+        if (preference.crrsFilter && !newCalInitInProgress) {
+            const signature = newCalendarSignature(grid);
+            const countsMissing = newCalShowHCount
+                && !grid.querySelector(`.${CRRS_HIDDEN_COUNT_CLASS_NAME}`);
+            const starsMissing = grid.querySelectorAll(".cr-rs-star").length
+                < grid.querySelectorAll('[data-t="series-page-link"]').length;
+            if (signature !== newCalWeekSignature || countsMissing || starsMissing) {
+                refreshNewCalendarWeek(grid, signature);
+            }
+        }
+    };
+    new MutationObserver(() => {
+        clearTimeout(newCalDebounce);
+        newCalDebounce = setTimeout(check, 200);
+    }).observe(document.body, {childList: true, subtree: true, attributes: true, attributeFilter: ["aria-label"]});
+    check();
+};
+
+/** A string that changes when the week (or a release's watchlist state) changes. */
+const newCalendarSignature = (grid) =>
+    [...grid.querySelectorAll(NEW_CAL_CELL_SELECTOR)].map(cell => {
+        const href = cell.querySelector('[data-t="watch-page-link"]')?.getAttribute("href") || "";
+        const wl = cell.querySelector('[data-t="add-to-watchlist-btn"]')?.getAttribute("aria-label") || "";
+        return href + "|" + wl;
+    }).join(";");
+
+const initNewCalendar = (header) => {
+    newCalInitInProgress = true;
+    const slot = document.createElement("div");
+    slot.className = "cr-rs-new-calendar-slot";
+    header.after(slot);
+    const loaderId = showFilterMenuLoading(slot);
+    // Re-parse the week when a star is toggled so the Watchlist filter updates at once
+    setStarredChangeListener(() => {
+        const grid = document.querySelector(NEW_CAL_GRID_SELECTOR);
+        if (grid && preference.crrsFilter) refreshNewCalendarWeek(grid, newCalendarSignature(grid));
+    });
+    Promise.all([restorePreference(), loadStarred()]).then(([items]) => {
+        newCalShowHCount = items.showHCount;
+        const grid = document.querySelector(NEW_CAL_GRID_SELECTOR);
+        newCalWeekSignature = grid ? newCalendarSignature(grid) : "";
+        processRestoredPreference(items, null, loaderId);
+    }).catch(error => {
+        console.error("Initialization error:", error);
+        removeLoaderAndPlaceholder(loaderId);
+    }).finally(() => {
+        newCalInitInProgress = false;
+    });
+};
+
+const refreshNewCalendarWeek = (grid, signature) => {
+    newCalWeekSignature = signature;
+    grid.querySelectorAll(`.${CRRS_HIDDEN_COUNT_CLASS_NAME}`).forEach(e => e.remove());
+    const week = parseWeek(grid.querySelectorAll(NEW_CAL_DAY_SELECTOR), null, newCalShowHCount);
+    preference.crrsFilter.setWeekAndReapply(week);
+};
 
 /**
  * Initialize the content script with shared functionality
@@ -97,7 +213,12 @@ const processRestoredPreference = (items, tinyContents, filterLoaderId) => {
  */
 const processWeek = (items, tinyContents) => {
     // parse week synchronously
-    const week = parseWeek(document.querySelectorAll(".day"), tinyContents, items.showHCount);
+    const newCalendarDays = document.querySelectorAll(NEW_CAL_DAY_SELECTOR);
+    const week = parseWeek(
+        newCalendarDays.length > 0 ? newCalendarDays : document.querySelectorAll(".day"),
+        tinyContents,
+        items.showHCount
+    );
 
     // if reflow is enabled or not
     preference.reflowEnabled = items.reflowHCount;

@@ -711,3 +711,29 @@ Most styles from https://www.w3schools.com/howto/howto_css_switch.asp
         transform: scale(0.95);
     }
 }
+/* Star toggle on new release calendar cards (drives the Watchlist filter) */
+.cr-rs-star {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    z-index: 5;
+    width: 28px;
+    height: 28px;
+    border: none;
+    border-radius: 50%;
+    background: rgba(0, 0, 0, 0.65);
+    color: #fff;
+    font-size: 16px;
+    line-height: 28px;
+    text-align: center;
+    padding: 0;
+    cursor: pointer;
+    opacity: 0.55;
+    transition: opacity 0.15s, transform 0.15s;
+}
+[data-t="release-calendar-card"] { position: relative; }
+[data-t="release-calendar-card"]:hover .cr-rs-star,
+.cr-rs-star:focus-visible,
+.cr-rs-star.cr-rs-star-on { opacity: 1; }
+.cr-rs-star:hover { transform: scale(1.1); }
+.cr-rs-star.cr-rs-star-on { color: #ff640a; }

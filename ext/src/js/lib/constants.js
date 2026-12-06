@@ -1,6 +1,25 @@
 // Native page elements
 export const CR_HEADER_DIV_SELECTOR_PATH = "header.simulcast-calendar-header";
 
+// New release calendar (crunchyroll.com/releasecalendar, React app, 2025+)
+export const NEW_CAL_PATH_REGEX = /^\/(?:[a-z]{2}(?:-[a-z]{2,3})?\/)?releasecalendar\/?$/i;
+export const NEW_CAL_HEADER_SELECTOR = ".erc-release-calendar .header";
+export const NEW_CAL_GRID_SELECTOR = '[data-t="week-grid"]';
+export const NEW_CAL_DAY_SELECTOR = '[data-t="day-column"]';
+export const NEW_CAL_DAY_HEADER_SELECTOR = ".day-header";
+export const NEW_CAL_CELL_SELECTOR = '[data-t="release-cell"]';
+export const NEW_CAL_CARD_SELECTOR = '[data-t="release-calendar-card"]';
+// Audio language codes shown on the new calendar -> dub language names used by the filter
+export const AUDIO_CODE_TO_LANGUAGE = {
+    EN: "English", "EN-IN": "English-IN", ES: "Spanish", "ES-ES": "Castilian", "ES-419": "Spanish",
+    CA: "Catalan", PT: "Portuguese", "PT-BR": "Portuguese", "PT-PT": "European-Portuguese",
+    FR: "French", DE: "German", IT: "Italian", PL: "Polish", RU: "Russian", AR: "Arabic",
+    HI: "Hindi", TA: "Tamil", TE: "Telugu", TH: "Thai", ZH: "Mandarin", KO: "Korean",
+    ID: "Indonesian", MS: "Malay", VI: "Vietnamese", TR: "Turkish", TL: "Filipino", FIL: "Filipino",
+};
+// The original (subbed) audio language
+export const ORIGINAL_AUDIO_CODE = "JA";
+
 // Common class
 export const CRRS_CLASS = "cr-rs-class";
 
