@@ -32,10 +32,16 @@ export const restorePreference = () => {
         showHCount: true,
         savedShownLanguages: [],
         jsonVersion: 0,
+        starredSeries: {},
     }).then((items) => {
         // if the version is not the same, clear the saved options
+        // (but keep the user's starred shows, which don't depend on the filter schema)
         if (items.jsonVersion != CRRS_JSON_VERSION) {
-            clearAll();
+            const starredSeries = items.starredSeries || {};
+            browser.storage.sync.clear().then(() => browser.storage.sync.set({
+                jsonVersion: CRRS_JSON_VERSION,
+                starredSeries,
+            }));
             // set the default values
             items.showFilter = true;
             items.reflowHCount = true;

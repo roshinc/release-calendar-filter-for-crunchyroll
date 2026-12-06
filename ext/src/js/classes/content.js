@@ -1,5 +1,7 @@
 import {createProgressBar} from "../lib/ui_modifier";
 import {getPopoverID} from '../lib/utils.js';
+import {ensureStarButton, isStarred} from "../lib/starred.js";
+import {AUDIO_CODE_TO_LANGUAGE, NEW_CAL_CARD_SELECTOR, ORIGINAL_AUDIO_CODE} from "../lib/constants.js";
 
 export default class Content {
     static #regexp =
@@ -25,12 +27,22 @@ export default class Content {
     #inQueue;
     #isDub;
     #dubLanguage;
+    // All dub languages for this content (new calendar cards can carry several audio tracks)
+    #dubLanguages = [];
+    // True when the original (Japanese / subbed) audio is available
+    #isSub;
     #forceShowInSubOnlyAlso = false;
 
     constructor(content, index, tinyContents) {
         //this.#createID(index);
         this.#contentIndex = index;
-        this.#parseContent(content, tinyContents);
+        if (content.querySelector(NEW_CAL_CARD_SELECTOR)) {
+            this.#parseNewCalendarContent(content);
+        } else {
+            this.#parseContent(content, tinyContents);
+            this.#isSub = !this.#isDub;
+            this.#dubLanguages = this.#isDub ? [this.#dubLanguage] : [];
+        }
     }
 
     blurb() {
@@ -75,6 +87,16 @@ export default class Content {
 
     get dubLang() {
         return this.#dubLanguage;
+    }
+
+    /** @returns {string[]} every dub language of this content */
+    get dubLangs() {
+        return this.#dubLanguages;
+    }
+
+    /** @returns {boolean} true when the original/subbed audio is available */
+    get isSub() {
+        return this.#isSub;
     }
 
     get isInQueue() {
@@ -245,6 +267,48 @@ export default class Content {
             // Add the class
             content.classList.add(contentClass);
         }
+    }
+
+    /**
+     * Parses a release cell from the new React release calendar (/releasecalendar).
+     * Card accessible text looks like:
+     * "Watch <Series>, Premiere, Drop time: 6:00 AM, Season 3, episode 1, Audio languages: EN, JA, Release 1 of 13"
+     * @param {HTMLElement} cell the [data-t="release-cell"] element
+     */
+    #parseNewCalendarContent(cell) {
+        const card = cell.querySelector(NEW_CAL_CARD_SELECTOR);
+        const seriesLink = card.querySelector('[data-t="series-page-link"]');
+        const watchLink = card.querySelector('[data-t="watch-page-link"]');
+        const srText = card.querySelector('[data-t="sr-only"]')?.textContent || "";
+
+        this.#seasonTitle = (seriesLink?.textContent || "").trim();
+        // Links may carry a locale prefix (/de/series/...), so match the segment after series/ or watch/
+        const seriesId = seriesLink?.getAttribute("href")?.match(/\/series\/([^/?#]+)/)?.[1] || "";
+        this.#showTitle = seriesId || this.#seasonTitle;
+        const episodeId = watchLink?.getAttribute("href")?.match(/\/watch\/([^/?#]+)/)?.[1] || "";
+        this.#episodesAvailable = (srText.match(/episodes? ([\d\-–]+)/i) || [])[1] || "";
+        this.#multiEpisode = /[-–]/.test(this.#episodesAvailable);
+        this.#dateTime = new Date();
+
+        this.#isPremiere = !!card.querySelector('[data-t="premiere-tag"]');
+        // The new calendar doesn't expose Crunchyroll watchlist state (every card's
+        // button reads "Add to Watchlist"), so "Watchlist" means shows starred in the extension.
+        this.#inQueue = isStarred(seriesId);
+        ensureStarButton(card, seriesId, this.#seasonTitle);
+
+        const audioMatch = srText.match(/Audio languages?: (.*?)(?:, Release \d|$)/i);
+        const codes = audioMatch
+            ? audioMatch[1].split(",").map(x => x.trim().toUpperCase()).filter(Boolean)
+            : [];
+        this.#isSub = codes.length === 0 || codes.includes(ORIGINAL_AUDIO_CODE);
+        this.#dubLanguages = codes
+            .filter(c => c !== ORIGINAL_AUDIO_CODE)
+            .map(c => AUDIO_CODE_TO_LANGUAGE[c] || c);
+        this.#isDub = this.#dubLanguages.length > 0;
+        this.#dubLanguage = this.#dubLanguages[0];
+
+        this.#id = `${Content.#id_prefix}${episodeId || this.#showTitle}-${this.#contentIndex}`;
+        cell.id = this.#id;
     }
 
     /**

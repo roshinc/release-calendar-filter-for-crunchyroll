@@ -106,6 +106,16 @@ export default class Filter {
         }
     }
 
+    /**
+     * Swap in a freshly parsed week (the new calendar re-renders without a page load)
+     * and re-apply the current filter to it.
+     * @param {Week} weekContent
+     */
+    setWeekAndReapply(weekContent) {
+        this.#weekContent = weekContent;
+        this.#show(this.#showSomeDubs ? this.#dubsShown : []);
+    }
+
     reset() {
         this.#setDefaults();
         this.#show();

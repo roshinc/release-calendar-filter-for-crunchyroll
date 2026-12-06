@@ -464,7 +464,7 @@ export const createInlineMenu = (elementToAttachTo, savedShownLanguages) => {
 
     // ---- Add Toggle Switch for showing in queue only ----
     addRadioButtonGroup(
-        "In Queue:",
+        "Watchlist:",
         "in-queue-toggle",
         CRRS_FILTER_MENU_QUEUE_RADIO_GROUP_NAME,
         containerDiv,
