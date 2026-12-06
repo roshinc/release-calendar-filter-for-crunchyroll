@@ -1,5 +1,6 @@
 // enable usage of browser. namespace
 import "webextension-polyfill/dist/browser-polyfill.min";
+import { CRRS_JSON_VERSION } from "./constants";
 
 /**
  * Shows the user has starred on the new release calendar.
@@ -19,6 +20,15 @@ export const loadStarred = () =>
         return starred;
     });
 
+// Keep in sync with changes made from other tabs / devices
+browser.storage.onChanged.addListener((changes, area) => {
+    if (area !== "sync" || !changes[STORAGE_KEY]) return;
+    const next = changes[STORAGE_KEY].newValue || {};
+    if (JSON.stringify(next) === JSON.stringify(starred)) return;
+    starred = next;
+    onChangeListener?.();
+});
+
 export const isStarred = (seriesId) => !!seriesId && Object.prototype.hasOwnProperty.call(starred, seriesId);
 
 /** Called after a star is toggled so the filter can be re-applied. */
@@ -28,13 +38,18 @@ export const setStarredChangeListener = (listener) => {
 
 export const toggleStarred = (seriesId, title) => {
     if (!seriesId) return;
-    if (isStarred(seriesId)) {
-        delete starred[seriesId];
-    } else {
-        starred[seriesId] = title;
-    }
-    browser.storage.sync.set({[STORAGE_KEY]: starred});
+    const add = !isStarred(seriesId);
+    // Update the in-memory copy at once for a responsive UI
+    if (add) starred[seriesId] = title; else delete starred[seriesId];
     onChangeListener?.();
+    // Re-read storage before writing so stars saved from another tab are not overwritten,
+    // and store the schema version so preference initialisation doesn't wipe the stars.
+    browser.storage.sync.get({[STORAGE_KEY]: {}}).then(items => {
+        const latest = items[STORAGE_KEY] || {};
+        if (add) latest[seriesId] = title; else delete latest[seriesId];
+        starred = latest;
+        return browser.storage.sync.set({[STORAGE_KEY]: latest, jsonVersion: CRRS_JSON_VERSION});
+    });
 };
 
 /**

@@ -282,8 +282,10 @@ export default class Content {
         const srText = card.querySelector('[data-t="sr-only"]')?.textContent || "";
 
         this.#seasonTitle = (seriesLink?.textContent || "").trim();
-        this.#showTitle = seriesLink?.getAttribute("href")?.split("/")[2] || this.#seasonTitle;
-        const episodeId = watchLink?.getAttribute("href")?.split("/")[2] || "";
+        // Links may carry a locale prefix (/de/series/...), so match the segment after series/ or watch/
+        const seriesId = seriesLink?.getAttribute("href")?.match(/\/series\/([^/?#]+)/)?.[1] || "";
+        this.#showTitle = seriesId || this.#seasonTitle;
+        const episodeId = watchLink?.getAttribute("href")?.match(/\/watch\/([^/?#]+)/)?.[1] || "";
         this.#episodesAvailable = (srText.match(/episodes? ([\d\-–]+)/i) || [])[1] || "";
         this.#multiEpisode = /[-–]/.test(this.#episodesAvailable);
         this.#dateTime = new Date();
@@ -291,7 +293,6 @@ export default class Content {
         this.#isPremiere = !!card.querySelector('[data-t="premiere-tag"]');
         // The new calendar doesn't expose Crunchyroll watchlist state (every card's
         // button reads "Add to Watchlist"), so "Watchlist" means shows starred in the extension.
-        const seriesId = seriesLink?.getAttribute("href")?.split("/")[2] || "";
         this.#inQueue = isStarred(seriesId);
         ensureStarButton(card, seriesId, this.#seasonTitle);
 

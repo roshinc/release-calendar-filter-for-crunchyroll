@@ -48,6 +48,7 @@ export const startContentScript = () => {
 const isNewCalendarRoute = () => NEW_CAL_PATH_REGEX.test(window.location.pathname);
 
 let newCalInitInProgress = false;
+let newCalInitializedHeader = null; // header the filter was set up for (menu may be hidden by the user)
 let newCalWeekSignature = "";
 let newCalShowHCount = true;
 let newCalDebounce = null;
@@ -66,9 +67,10 @@ const watchForNewCalendar = () => {
         if (!header || !grid || !grid.querySelector(NEW_CAL_CELL_SELECTOR)) {
             return;
         }
-        const menuPresent = document.getElementById(CRRS_FILTER_MENU_DIV_ID)
-            || document.querySelector(".cr-rs-filter-menu-placeholder");
-        if (!menuPresent && !newCalInitInProgress) {
+        // Track initialisation separately from menu visibility: with "showFilter" off
+        // there is no menu, but the calendar is still set up.
+        const initialized = newCalInitializedHeader === header && header.isConnected;
+        if (!initialized && !newCalInitInProgress) {
             initNewCalendar(header);
             return;
         }
@@ -100,6 +102,9 @@ const newCalendarSignature = (grid) =>
 
 const initNewCalendar = (header) => {
     newCalInitInProgress = true;
+    newCalInitializedHeader = header;
+    preference.crrsFilter = null;
+    document.querySelectorAll(".cr-rs-new-calendar-slot").forEach(e => e.remove());
     const slot = document.createElement("div");
     slot.className = "cr-rs-new-calendar-slot";
     header.after(slot);
